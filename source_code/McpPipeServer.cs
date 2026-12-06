@@ -127,6 +127,8 @@ public sealed class McpPipeServer
             linked.Token.ThrowIfCancellationRequested();
             // Releasing this wait is independent of the game thread completing a command.
             var reply = await dispatch(request, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+            if (McpCommandTools.RequestsDestructiveReload(request))
+                reply["human_consent_warning"] = "This reload may destroy unsaved data. It requires explicit human consent for this call. An agent must never set the flag on its own.";
             return ToToolResult(reply);
         }
         catch (ArgumentException error)

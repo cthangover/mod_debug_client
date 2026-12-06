@@ -42,15 +42,22 @@ internal static class McpCommandTools
               "limit":{"type":"integer","minimum":1,"maximum":100}
             }}
             """),
-        Create("run", "Execute one registered development command on the game thread and return its result. Use describe to find commands and arguments. Supply an operation ID before changing state so you can recover the outcome with operation.status after disconnecting.", false, """
+        Create("run", "Execute one registered development command on the game thread and return its result. Use describe to find commands and arguments. Supply an operation ID before changing state so you can recover the outcome with operation.status after disconnecting. A destructive mod.reload requires explicit human consent. An agent must never opt in on its own.", false, """
             {"type":"object","additionalProperties":false,"required":["command"],"properties":{
               "command":{"type":"string","description":"Exact command name"},
               "provider":{"type":"string","description":"Owning mod ID. Omit for kernel commands."},
               "operation_id":{"type":"string","format":"uuid","description":"Caller-generated operation UUID. Use the same ID with operation.status after a disconnect."},
-              "arguments":{"type":"object","description":"Command-specific values as described by its provider"}
+              "arguments":{"type":"object","description":"Command-specific values as described by its provider","properties":{
+                "destroy_unsaved_data_and_accept_loss":{"type":"boolean","description":"For mod.reload only. Explicitly asks to destroy unsaved data and accepts that state will be lost. Pass true only with explicit human consent for this request. An agent must not set it on its own."}
+              }}
             }}
             """)
     ];
+
+    internal static bool RequestsDestructiveReload(JsonObject request)
+        => request["command"]?.GetValue<string>() == "mod.reload"
+            && request["destroy_unsaved_data_and_accept_loss"] is JsonValue value
+            && value.TryGetValue<bool>(out var consent) && consent;
 
     public static ValueTask<ListToolsResult> List(RequestContext<ListToolsRequestParams> context, CancellationToken cancellation)
         => ValueTask.FromResult(new ListToolsResult { Tools = Catalog });
