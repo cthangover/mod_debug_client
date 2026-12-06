@@ -42,13 +42,13 @@ internal static class McpCommandTools
               "limit":{"type":"integer","minimum":1,"maximum":100}
             }}
             """),
-        Create("run", "Execute one registered development command on the game thread and return its result. Use describe to find commands and arguments. Supply an operation ID before changing state so you can recover the outcome with operation.status after disconnecting. A destructive mod.reload requires explicit human consent. An agent must never opt in on its own.", false, """
+        Create("run", "Execute one registered development command on the game thread. Use describe to find commands and arguments. Supply an operation ID before changing state. app.quit requests normal exit after its acknowledgement. Close a process you did not start only at the owner's direct request. With either app.quit or mod.reload, pass the loss flag only with explicit human consent for this call. An agent must never opt in on its own.", false, """
             {"type":"object","additionalProperties":false,"required":["command"],"properties":{
               "command":{"type":"string","description":"Exact command name"},
               "provider":{"type":"string","description":"Owning mod ID. Omit for kernel commands."},
               "operation_id":{"type":"string","format":"uuid","description":"Caller-generated operation UUID. Use the same ID with operation.status after a disconnect."},
               "arguments":{"type":"object","description":"Command-specific values as described by its provider","properties":{
-                "destroy_unsaved_data_and_accept_loss":{"type":"boolean","description":"For mod.reload only. Explicitly asks to destroy unsaved data and accepts that state will be lost. Pass true only with explicit human consent for this request. An agent must not set it on its own."}
+                "destroy_unsaved_data_and_accept_loss":{"type":"boolean","description":"For mod.reload and app.quit. Explicitly asks to destroy unsaved data and accepts that state will be lost. Pass true only with explicit human consent for this request. An agent must never set it on its own. Close a process you did not start only at the owner's direct request."}
               }}
             }}
             """)

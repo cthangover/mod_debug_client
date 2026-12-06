@@ -13,7 +13,7 @@ public sealed class McpPipeServer
 {
     private const int MaxResponseBytes = 256 * 1024;
     private static readonly JsonSerializerOptions TextOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    private readonly Func<JsonObject, CancellationToken, Task<JsonObject>> dispatch;
+    private readonly Func<JsonObject, Task<bool>?, CancellationToken, Task<JsonObject>> dispatch;
     private readonly Action<string> logWarning;
     private readonly CancellationTokenSource stop = new();
     private readonly Task serving;
@@ -24,7 +24,7 @@ public sealed class McpPipeServer
     public string PipeName { get; } = $"cthangover-mcp-{Environment.ProcessId}";
 
     /// <summary>Opens the endpoint first so a bind failure reaches the mod initializer before it announces readiness.</summary>
-    public McpPipeServer(Func<JsonObject, CancellationToken, Task<JsonObject>> dispatch, Action<string> logWarning)
+    public McpPipeServer(Func<JsonObject, Task<bool>?, CancellationToken, Task<JsonObject>> dispatch, Action<string> logWarning)
     {
         this.dispatch = dispatch ?? throw new ArgumentNullException(nameof(dispatch));
         this.logWarning = logWarning ?? throw new ArgumentNullException(nameof(logWarning));
@@ -109,16 +109,18 @@ public sealed class McpPipeServer
     private async Task RunSessionAsync(CancellationToken cancellation)
     {
         using var session = new PipeSessionStream(pipe);
-        var transport = new StreamServerTransport(session, session, "cthangover-debug-client");
+        var transport = new McpReplyTransport(session);
         await using var server = McpServer.Create(transport, new McpServerOptions
         {
             ServerInfo = new Implementation { Name = "cthangover-debug-client", Version = "0.1.0" },
-            Handlers = new McpServerHandlers { ListToolsHandler = McpCommandTools.List, CallToolHandler = CallToolAsync }
+            Handlers = new McpServerHandlers { ListToolsHandler = McpCommandTools.List,
+                CallToolHandler = (context, token) => CallToolAsync(context, transport, token) }
         });
         await server.RunAsync(cancellation).ConfigureAwait(false);
     }
 
-    private async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellation)
+    private async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context,
+        McpReplyTransport transport, CancellationToken cancellation)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, stop.Token);
         try
@@ -126,9 +128,13 @@ public sealed class McpPipeServer
             var request = McpCommandTools.CreateRequest(context.Params);
             linked.Token.ThrowIfCancellationRequested();
             // Releasing this wait is independent of the game thread completing a command.
-            var reply = await dispatch(request, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+            var quit = request["command"]?.GetValue<string>() == "app.quit";
+            var written = quit ? transport.Track(context.JsonRpcRequest.Id) : null;
+            var reply = await dispatch(request, written, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
             if (McpCommandTools.RequestsDestructiveReload(request))
                 reply["human_consent_warning"] = "This reload may destroy unsaved data. It requires explicit human consent for this call. An agent must never set the flag on its own.";
+            if (quit)
+                reply["human_consent_warning"] = "Close a process you did not start only at the owner's direct request. Pass the flag to destroy unsaved data only with explicit human consent for this call; an agent must never set it on its own.";
             return ToToolResult(reply);
         }
         catch (ArgumentException error)

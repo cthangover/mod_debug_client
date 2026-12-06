@@ -34,7 +34,7 @@ namespace Cthangover.Mods.DebugClient
                     && !ActiveGame.ModIds.Contains(ModId, StringComparer.OrdinalIgnoreCase)))
                 return;
 
-            server = new McpPipeServer(DebugHost.ExecuteAsync, LogWarning);
+            server = new McpPipeServer(DebugHost.ExecuteWithReplyAsync, LogWarning);
             ApplicationExit.Preparing += StopAsync;
             GameLogger.Log("DEBUG_CLIENT", "MCP listening on " + server.PipeName);
         }
