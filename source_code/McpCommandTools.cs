@@ -5,7 +5,7 @@ using ModelContextProtocol.Server;
 
 namespace Cthangover.Mods.DebugClient.Mcp;
 
-/// <summary>Describes the four MCP tools and translates validated inputs into the kernel command envelope.</summary>
+/// <summary>Describes the MCP tools and translates validated inputs into the kernel command envelope.</summary>
 internal static class McpCommandTools
 {
     private static readonly Tool[] Catalog =
@@ -51,6 +51,20 @@ internal static class McpCommandTools
                 "destroy_unsaved_data_and_accept_loss":{"type":"boolean","description":"For mod.reload and app.quit. Explicitly asks to destroy unsaved data and accepts that state will be lost. Pass true only with explicit human consent for this request. An agent must never set it on its own. Close a process you did not start only at the owner's direct request."}
               }}
             }}
+            """),
+        Create("journal", "Read the in-process game journal. Start with summary, then query only the relevant interval, category, severity, test or operation. Use mark before an action and avoid unfiltered dumps.", false, """
+            {"type":"object","additionalProperties":false,"required":["action"],"properties":{
+              "action":{"type":"string","enum":["summary","query","mark"]},
+              "operation_id":{"type":"string","format":"uuid","description":"Correlation UUID when marking a boundary"},
+              "arguments":{"type":"object","description":"The corresponding log command's mark, cursor or filters"}
+            }}
+            """),
+        Create("test_report", "Inspect tests and read their in-process reports. Start with status, then outcomes or report TOC. Fetch only the relevant metrics, rows or attachment chunks. Acknowledge only after consuming the needed results.", false, """
+            {"type":"object","additionalProperties":false,"required":["action"],"properties":{
+              "action":{"type":"string","enum":["list","run","status","results","attachment","ack"]},
+              "operation_id":{"type":"string","format":"uuid","description":"Required for running tests"},
+              "arguments":{"type":"object","description":"Suite, run ID, outcome/TOC selection, bounds or attachment ID and hash"}
+            }}
             """)
     ];
 
@@ -69,12 +83,26 @@ internal static class McpCommandTools
         ValidateArguments(tool.InputSchema, arguments);
         if (tool.Name == "run")
             return CreateRunRequest(arguments!);
+        if (tool.Name is "journal" or "test_report")
+            return CreateReportRequest(tool.Name, arguments!);
 
         var request = new JsonObject { ["command"] = tool.Name };
         if (arguments != null)
             foreach (var (name, value) in arguments)
                 request[name] = JsonNode.Parse(value.GetRawText());
         return request;
+    }
+
+    private static JsonObject CreateReportRequest(string tool, IDictionary<string, JsonElement> arguments)
+    {
+        var action = arguments["action"].GetString();
+        var command = tool == "journal" ? "log." + action
+            : action == "ack" ? "tests.results.ack" : "tests." + action;
+        var envelope = new Dictionary<string, JsonElement>(arguments)
+        {
+            ["command"] = JsonSerializer.SerializeToElement(command)
+        };
+        return CreateRunRequest(envelope);
     }
 
     private static Tool FindTool(string? name)
