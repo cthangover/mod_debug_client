@@ -34,8 +34,9 @@ internal static class McpCommandTools
               "limit":{"type":"integer","minimum":1,"maximum":100}
             }}
             """),
-        Create("describe", "Find registered development commands and their owning mods. Use their descriptions to choose arguments for run.", true, """
+        Create("describe", "Find registered development commands and their owning mods, or pass name to get one command's input and output JSON schemas before calling run.", true, """
             {"type":"object","additionalProperties":false,"properties":{
+              "name":{"type":"string","description":"Exact command name; returns its input_schema and output_schema (add mod for a mod command)"},
               "query":{"type":"string","description":"Text in a command, provider, or description"},
               "mod":{"type":"string","description":"Exact command provider mod ID"},
               "offset":{"type":"integer","minimum":0,"maximum":2147483647},
